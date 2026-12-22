@@ -19,6 +19,7 @@ import {
   type VisibleBlock,
   blocksShowLocation,
   computeRegionRect,
+  rectsOverlap,
 } from './spotlight'
 
 /** Drawer widget the "Open track selector" button opens */
@@ -443,6 +444,75 @@ function trackSelectorEntryRect(trackId: string) {
       return rect
     }
   }
+  // Not on screen: point to where to find it
+  return trackFilterBoxRect() ?? closedTrackSelectorButtonRect()
+}
+
+/** The track selector's "Filter tracks" box. It has no test ID. */
+function trackFilterBoxRect() {
+  for (const trackSelector of document.querySelectorAll(
+    byTestId('hierarchical_track_selector'),
+  )) {
+    for (const label of trackSelector.querySelectorAll('label')) {
+      if (label.textContent.trim() === 'Filter tracks') {
+        const rect = toRect(label.closest('.MuiFormControl-root'))
+        if (rect) {
+          return rect
+        }
+      }
+    }
+  }
+  return
+}
+
+/**
+ * The button in the view's header that opens the track selector, only while
+ * the selector is closed (its title then says "Open"), else the one in an
+ * empty view
+ */
+function closedTrackSelectorButtonRect() {
+  return (
+    firstVisibleRect(
+      `${byTestId('track-select')}[title="Open track selector"]`,
+    ) ?? openTrackSelectorButtonRect()
+  )
+}
+
+/** The on-screen boxes of a track, one per linear genome view showing it */
+function trackRects(session: TutorialSession, trackId: string) {
+  return getLinearGenomeViews(session).flatMap((view) => {
+    const rect = toRect(
+      document.querySelector(
+        byTestId(`trackRenderingContainer-${view.id}-${trackId}`),
+      ),
+    )
+    return rect ? [rect] : []
+  })
+}
+
+function selectorRect(
+  session: TutorialSession,
+  selector: string,
+  trackId: string | undefined,
+) {
+  let elements: NodeListOf<Element>
+  try {
+    elements = document.querySelectorAll(selector)
+  } catch {
+    // An invalid selector
+    return
+  }
+  const tracks =
+    trackId === undefined ? undefined : trackRects(session, trackId)
+  for (const element of elements) {
+    const rect = toRect(element)
+    if (
+      rect &&
+      (!tracks || tracks.some((track) => rectsOverlap(track, rect)))
+    ) {
+      return rect
+    }
+  }
   return
 }
 
@@ -526,6 +596,9 @@ export function resolveSpotlightRect(
     }
     case 'fieldWithValue': {
       return fieldWithValueRect(target.value)
+    }
+    case 'selector': {
+      return selectorRect(session, target.selector, target.trackId)
     }
   }
 }

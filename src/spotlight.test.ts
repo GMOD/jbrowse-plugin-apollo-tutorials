@@ -6,6 +6,7 @@ import {
   inflateRect,
   parseLocation,
   rectsEqual,
+  rectsOverlap,
 } from './spotlight'
 
 describe('parseLocation', () => {
@@ -71,6 +72,22 @@ describe('rect helpers', () => {
       width: 9,
       height: 9,
     })
+  })
+
+  it('checks whether rects share any area', () => {
+    const track = { left: 0, top: 100, width: 800, height: 60 }
+    // A control drawn over the track's bottom right corner
+    expect(
+      rectsOverlap(track, { left: 700, top: 140, width: 90, height: 20 }),
+    ).toBe(true)
+    // The same control on the next track down
+    expect(
+      rectsOverlap(track, { left: 700, top: 170, width: 90, height: 20 }),
+    ).toBe(false)
+    // Edges that only touch don't overlap
+    expect(
+      rectsOverlap(track, { left: 800, top: 100, width: 10, height: 10 }),
+    ).toBe(false)
   })
 
   it('compares rects to the nearest pixel', () => {

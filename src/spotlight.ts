@@ -21,7 +21,12 @@ export type SpotlightTarget =
   | { type: 'assemblySelector' }
   /** The "Open track selector" button in a view with no tracks */
   | { type: 'openTrackSelectorButton' }
-  /** A track's row in the track selector */
+  /**
+   * A track's row in the track selector. While the row isn't on screen (its
+   * category is collapsed, or the list is filtered or scrolled), the "Filter
+   * tracks" box instead, or the button that opens the track selector while
+   * it's closed.
+   */
   | { type: 'trackSelectorEntry'; trackId: string }
   /** The location search box in a view's toolbar */
   | { type: 'locationSearch' }
@@ -33,6 +38,13 @@ export type SpotlightTarget =
    * A text field showing this value, such as a coordinate in an editor. Once the user changes the value the target is gone.
    */
   | { type: 'fieldWithValue'; value: string }
+  /**
+   * The first element on screen matching a CSS selector, for a control no
+   * other target names, such as `[data-testid="track-control-isoform"]`. With
+   * `trackId`, the first one that overlaps that track on screen, for a
+   * control drawn over a track rather than inside it.
+   */
+  | { type: 'selector'; selector: string; trackId?: string }
 
 export interface GenomeLocation {
   refName: string
@@ -120,6 +132,16 @@ export function rectsEqual(a?: Rect, b?: Rect) {
     Math.round(a.top) === Math.round(b.top) &&
     Math.round(a.width) === Math.round(b.width) &&
     Math.round(a.height) === Math.round(b.height)
+  )
+}
+
+/** Whether two rectangles share any area */
+export function rectsOverlap(a: Rect, b: Rect) {
+  return (
+    a.left < b.left + b.width &&
+    b.left < a.left + a.width &&
+    a.top < b.top + b.height &&
+    b.top < a.top + a.height
   )
 }
 

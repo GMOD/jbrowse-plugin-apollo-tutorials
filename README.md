@@ -185,7 +185,15 @@ A step's `Body` gets the plugin `settings`, `setUpScene`, which shows the
 tutorial's `scene` for a "Set up the view for me" button, and `close`. A step's
 `spotlight` returns what to highlight: a region of a track, a track's menu
 button, the ruler, a top-level menu, a form field with a given value, and so on
-(see `SpotlightTarget`).
+(see `SpotlightTarget`). For a control no target names, `selector` takes a CSS
+selector, and with a `trackId` picks the match drawn over that track. A
+track-selector entry that isn't on screen yet, because its category is collapsed
+or the list is filtered, falls back to the "Filter tracks" box, or to the button
+that opens the track selector while it's closed.
+
+`spotlight` is read inside a MobX observer, so it can depend on the session. To
+spotlight the next of several tracks the user hasn't turned on yet, build the
+tutorial in a `registerTutorials` function, which gets the `session`.
 
 Everything a tutorial needs is exported from `jbrowse-plugin-tutorials`
 (`src/api.ts`): the types, `registerTutorials`, the text helpers, and checks of
@@ -276,10 +284,11 @@ is harmless in a JBrowse without Apollo.
   state (`displayedRegions[].reversed`), its tracks, and the open drawer
   widgets. It finds spotlight targets in JBrowse's DOM, using its `data-testid`s
   (`trackRenderingContainer-…`, `rubberband_controls`, `track_menu_icon`,
-  `import-form`, `import-form-open`, `htsTrackLabel-…`, `autocomplete`,
-  `view_menu_icon`, `zoom_out`), button text ("Open track selector", top-level
-  menu names), and the view's `bpToPx`. If JBrowse changes these, update this
-  file.
+  `import-form`, `import-form-open`, `htsTrackLabel-…`,
+  `hierarchical_track_selector`, `track-select`, `autocomplete`,
+  `view_menu_icon`, `zoom_out`), button text and titles ("Open track selector",
+  top-level menu names), the track selector's "Filter tracks" label, and the
+  view's `bpToPx`. If JBrowse changes these, update this file.
 - `src/apollo/`: everything that knows about Apollo.
   - `sessionState.ts` reads `session.apolloDataStore` (its `changeCount` and the
     change manager's `recentChanges` and `undoneChanges`),
