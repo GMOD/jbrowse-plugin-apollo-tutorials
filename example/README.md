@@ -11,13 +11,14 @@ and the volvox test data.
    yarn start:server
    ```
 
-2. Make a JBrowse Web 4.3.0 next to the volvox data, and copy in the config:
+2. Make a JBrowse Web 5.0.0-rc.2 next to the volvox data, and copy in the
+   config:
 
    ```sh
-   npx @jbrowse/cli@4.3.0 create /path/to/jbrowse --tag v4.3.0
+   npx @jbrowse/cli@5.0.0-rc.2 create /path/to/jbrowse --tag v5.0.0-rc.2
    mkdir /path/to/jbrowse/volvox
    cd /path/to/jbrowse-components   # a checkout of GMOD/jbrowse-components
-   git archive v4.3.0 test_data/volvox/volvox.2bit \
+   git archive v5.0.0-rc.2 test_data/volvox/volvox.2bit \
      test_data/volvox/volvox.sort.gff3.gz \
      test_data/volvox/volvox.sort.gff3.gz.tbi |
      tar -x --strip-components=2 -C /path/to/jbrowse/volvox

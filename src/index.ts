@@ -103,16 +103,15 @@ export default class TutorialsPlugin extends Plugin {
       },
     })
 
+    const root: RootModelLike = rootModel
     let teardown: (() => void) | undefined
     // Start over whenever the session is replaced (new session, session
     // import, etc.)
     reaction(
-      () => (rootModel as unknown as RootModelLike).session,
+      () => root.session,
       (session) => {
         teardown?.()
-        teardown = session
-          ? this.attachToSession(rootModel as unknown as RootModelLike, session)
-          : undefined
+        teardown = session ? this.attachToSession(root, session) : undefined
       },
       { fireImmediately: true },
     )

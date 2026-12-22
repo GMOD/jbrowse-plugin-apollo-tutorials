@@ -3,6 +3,7 @@ import {
   action,
   makeObservable,
   observable,
+  observableRef,
   reaction,
 } from 'mobx'
 
@@ -103,7 +104,7 @@ export class TutorialController {
       completedTutorialIds: observable,
       restarting: observable,
       startedTutorialIds: observable,
-      createdRecords: observable.ref,
+      createdRecords: observableRef,
       rememberCreated: action,
       forgetCreated: action,
       stepComplete: observable,

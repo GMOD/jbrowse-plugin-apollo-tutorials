@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from '@jest/globals'
-import { action, observable } from 'mobx'
+import { action, observable, observableRef } from 'mobx'
 
 import type { TutorialEvent } from '../integrations'
 import type { TutorialSession } from '../sessionState'
@@ -51,7 +51,7 @@ function makeDataStore() {
 /** A session that Apollo may add its data store to later */
 function makeSession() {
   const fields: { apolloDataStore?: unknown } = {}
-  const session = observable(fields, { apolloDataStore: observable.ref })
+  const session = observable(fields, { apolloDataStore: observableRef })
   return {
     session: session as unknown as TutorialSession,
     loadApollo: action((store: unknown) => {

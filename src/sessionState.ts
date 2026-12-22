@@ -39,7 +39,6 @@ export interface TrackLike {
 export interface LinearGenomeViewLike {
   id: string
   type: string
-  initialized?: boolean
   tracks: TrackLike[]
   showTrack(
     trackId: string,
@@ -47,7 +46,15 @@ export interface LinearGenomeViewLike {
     displayInitialSnapshot?: Record<string, unknown>,
   ): unknown
   navToLocString(input: string, assemblyName?: string): Promise<void>
-  setInit?(init: { assembly: string; loc?: string; tracks?: string[] }): void
+  /** Has the view's assembly loaded */
+  initialized?: boolean
+  /**
+   * Has the view been measured and navigated, so there is something on
+   * screen. `initialized` turns true before the view navigates.
+   */
+  ready?: boolean
+  /** Asks an empty view to load an assembly and navigate to a location */
+  setLaunch?(launch: { assembly: string; loc?: string }): void
   /** Opens the track selector in the drawer */
   activateTrackSelector?(): unknown
   /** The view's width in pixels */
@@ -71,8 +78,11 @@ interface WidgetLike {
   type: string
 }
 
-/** The session a tutorial runs in, as JBrowse Web, Desktop and React App have it */
-export type TutorialSession = AbstractSessionModel & {
+/**
+ * The session a tutorial runs in, as JBrowse Web, Desktop and React App have
+ * it. `theme` is optional because not every JBrowse product's session has one.
+ */
+export type TutorialSession = Omit<AbstractSessionModel, 'theme'> & {
   activeWidgets?: Map<string, WidgetLike>
   theme?: Theme
 }
@@ -223,9 +233,7 @@ export async function setUpScene(
     openTrackSelector = false,
   }: Scene,
 ) {
-  const existingTrackIds = new Set(
-    session.tracks.map((conf) => readConfObject(conf, 'trackId') as string),
-  )
+  const existingTrackIds = new Set(session.tracks.map((conf) => conf.trackId))
   const availableTrackIds = trackIds.filter((id) => existingTrackIds.has(id))
 
   let [view] = getLinearGenomeViews(session)
@@ -234,9 +242,10 @@ export async function setUpScene(
     {},
   ) as unknown as LinearGenomeViewLike
   if (openTrackSelector && !isTrackSelectorOpen(session)) {
-    const widthBefore = view.width
+    // `width` throws before the view has been measured
+    const widthBefore = view.initialized ? view.width : undefined
     view.activateTrackSelector?.()
-    if (view.initialized) {
+    if (widthBefore !== undefined) {
       // The view measures its new width after the drawer renders. Navigating
       // before then would fit the locus to the old, wider view. A floating
       // drawer doesn't change the width, so don't wait forever.
@@ -248,13 +257,14 @@ export async function setUpScene(
       })
     }
   }
-  if (!view.initialized && view.setInit) {
+  if (!view.initialized && view.setLaunch) {
     // An empty view needs its assembly loaded before tracks can be shown
-    view.setInit({ assembly: assemblyName, loc: locus })
-    const initializedView = view
-    await when(() => Boolean(initializedView.initialized), {
-      timeout: VIEW_INIT_TIMEOUT_MS,
-    })
+    view.setLaunch({ assembly: assemblyName, loc: locus })
+    const launchedView = view
+    await when(
+      () => Boolean(launchedView.initialized && (launchedView.ready ?? true)),
+      { timeout: VIEW_INIT_TIMEOUT_MS },
+    )
   } else {
     await view.navToLocString(locus, assemblyName)
   }
@@ -396,22 +406,15 @@ function unionRect(a: Rect, b: Rect): Rect {
 }
 
 function assemblySelectorRect() {
-  // Cover the assembly box and the "Open" button in the same form, which also
-  // has the location box between them
-  for (const field of document.querySelectorAll(
-    byTestId('assembly-selector-textfield'),
-  )) {
-    const fieldRect = toRect(field)
+  // Cover the assembly box and the "Open" button in the import form, which
+  // also has the location box between them. The assembly box has no test ID,
+  // but it is the form's first field.
+  for (const form of document.querySelectorAll(byTestId('import-form'))) {
+    const fieldRect = toRect(form.querySelector('form .MuiFormControl-root'))
     if (!fieldRect) {
       continue
     }
-    let container = field.parentElement
-    let openButton: HTMLButtonElement | undefined
-    while (container && !openButton) {
-      openButton = buttonWithText(container, 'open')
-      container = container.parentElement
-    }
-    const buttonRect = toRect(openButton)
+    const buttonRect = toRect(form.querySelector(byTestId('import-form-open')))
     return buttonRect ? unionRect(fieldRect, buttonRect) : fieldRect
   }
   return
@@ -430,11 +433,12 @@ function openTrackSelectorButtonRect() {
 }
 
 function trackSelectorEntryRect(trackId: string) {
-  // The checkbox's test ID is "htsTrackEntry-<categories>,<trackId>"
-  for (const checkbox of document.querySelectorAll(
-    `[data-testid^="htsTrackEntry-"][data-testid$="${CSS.escape(`,${trackId}`)}"]`,
+  // The label text's test ID is "htsTrackLabel-<categories>,<trackId>", and
+  // it shares a <label> with the track's checkbox
+  for (const labelText of document.querySelectorAll(
+    `[data-testid^="htsTrackLabel-"][data-testid$="${CSS.escape(`,${trackId}`)}"]`,
   )) {
-    const rect = toRect(checkbox.closest('label') ?? checkbox.parentElement)
+    const rect = toRect(labelText.closest('label') ?? labelText.parentElement)
     if (rect) {
       return rect
     }

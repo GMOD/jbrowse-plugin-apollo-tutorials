@@ -1,7 +1,7 @@
 # jbrowse-plugin-tutorials
 
 A JBrowse 2 plugin that runs step-by-step tutorials in a small card on the page.
-It works in JBrowse Web, Desktop and the React App (4.3.0 and later). It doesn't
+It works in JBrowse Web, Desktop and the React App (5.0.0 and later). It doesn't
 contain any tutorials itself: other JBrowse plugins register them.
 
 It also supports [Apollo](https://apollo.jbrowse.org), but doesn't need it. With
@@ -276,10 +276,10 @@ is harmless in a JBrowse without Apollo.
   state (`displayedRegions[].reversed`), its tracks, and the open drawer
   widgets. It finds spotlight targets in JBrowse's DOM, using its `data-testid`s
   (`trackRenderingContainer-…`, `rubberband_controls`, `track_menu_icon`,
-  `assembly-selector-textfield`, `htsTrackEntry-…`, `autocomplete`,
-  `view_menu_icon`, `zoom_out`), button text ("Open", "Open track selector",
-  top-level menu names), and the view's `bpToPx`. If JBrowse changes these,
-  update this file.
+  `import-form`, `import-form-open`, `htsTrackLabel-…`, `autocomplete`,
+  `view_menu_icon`, `zoom_out`), button text ("Open track selector", top-level
+  menu names), and the view's `bpToPx`. If JBrowse changes these, update this
+  file.
 - `src/apollo/`: everything that knows about Apollo.
   - `sessionState.ts` reads `session.apolloDataStore` (its `changeCount` and the
     change manager's `recentChanges` and `undoneChanges`),
