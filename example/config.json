@@ -1,0 +1,63 @@
+{
+  "plugins": [
+    {
+      "name": "Tutorials",
+      "url": "http://localhost:9001/dist/jbrowse-plugin-tutorials.umd.development.js"
+    },
+    {
+      "name": "ExampleTutorials",
+      "url": "http://localhost:9001/example/tutorial-plugin.js"
+    }
+  ],
+  "assemblies": [
+    {
+      "name": "volvox",
+      "sequence": {
+        "type": "ReferenceSequenceTrack",
+        "trackId": "volvox_refseq",
+        "adapter": {
+          "type": "TwoBitAdapter",
+          "twoBitLocation": {
+            "uri": "volvox/volvox.2bit",
+            "locationType": "UriLocation"
+          }
+        }
+      }
+    }
+  ],
+  "tracks": [
+    {
+      "type": "FeatureTrack",
+      "trackId": "gff3tabix_genes",
+      "assemblyNames": ["volvox"],
+      "name": "GFF3Tabix genes",
+      "adapter": {
+        "type": "Gff3TabixAdapter",
+        "gffGzLocation": {
+          "uri": "volvox/volvox.sort.gff3.gz",
+          "locationType": "UriLocation"
+        },
+        "index": {
+          "location": {
+            "uri": "volvox/volvox.sort.gff3.gz.tbi",
+            "locationType": "UriLocation"
+          }
+        }
+      }
+    }
+  ],
+  "configuration": {
+    "TutorialsPlugin": {
+      "storageKey": "exampleTutorialDismissed"
+    }
+  },
+  "defaultSession": {
+    "name": "Tutorial example",
+    "views": [
+      {
+        "id": "example_lgv",
+        "type": "LinearGenomeView"
+      }
+    ]
+  }
+}

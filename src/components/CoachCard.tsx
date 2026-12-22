@@ -30,10 +30,10 @@ import type { TutorialStep } from '../types'
 
 /**
  * Above the JBrowse drawer (1200) but below MUI modals and menus (1300), so
- * Apollo's dialogs and context menus open on top of the card
+ * dialogs and context menus open on top of the card
  */
 const CARD_Z_INDEX = 1250
-const TITLE_ID = 'apollo-tutorial-title'
+const TITLE_ID = 'tutorial-title'
 
 type Side = 'left' | 'right'
 
@@ -78,7 +78,7 @@ export const CoachCard = observer(function CoachCard({
       role="dialog"
       aria-modal="false"
       aria-labelledby={TITLE_ID}
-      data-testid="apollo-tutorial-card"
+      data-testid="tutorial-card"
       sx={{
         ...position,
         zIndex: CARD_Z_INDEX,
@@ -97,7 +97,7 @@ export const CoachCard = observer(function CoachCard({
         <Typography variant="overline" noWrap sx={{ flexGrow: 1 }}>
           {tutorial && step
             ? `${tutorial.title} · ${stepIndex + 1} of ${steps.length}`
-            : 'Apollo tutorials'}
+            : 'Tutorials'}
         </Typography>
         {step?.spotlight?.(controller.settings) ? (
           <Tooltip
@@ -123,7 +123,13 @@ export const CoachCard = observer(function CoachCard({
           </Tooltip>
         ) : null}
         {step && tutorial ? (
-          <Tooltip title="Start over (deletes the annotations made in this tutorial)">
+          <Tooltip
+            title={
+              controller.hasCreatedRecords(tutorial.id)
+                ? 'Start over (deletes what you made in this tutorial)'
+                : 'Start over'
+            }
+          >
             <span>
               <IconButton
                 size="small"
@@ -230,8 +236,10 @@ const CardBody = observer(function CardBody({
           Starting over
         </Typography>
         <Typography variant="body2" sx={{ mb: 1 }}>
-          Deleting the annotations made in this tutorial and opening a fresh
-          session…
+          {controller.tutorialId &&
+          controller.hasCreatedRecords(controller.tutorialId)
+            ? 'Deleting what you made in this tutorial and opening a fresh session…'
+            : 'Opening a fresh session…'}
         </Typography>
         <LinearProgress />
       </Box>
@@ -345,7 +353,7 @@ const TutorialList = observer(function TutorialList({
             return (
               <ListItemButton
                 key={tutorial.id}
-                data-testid={`apollo-tutorial-choice-${tutorial.id}`}
+                data-testid={`tutorial-choice-${tutorial.id}`}
                 onClick={() => {
                   controller.start(tutorial.id)
                 }}
@@ -365,8 +373,8 @@ const TutorialList = observer(function TutorialList({
                 <ListItemText
                   primary={tutorial.title}
                   secondary={`${tutorial.description} ${tutorial.steps.length} steps.${
-                    controller.hasStarted(tutorial.id)
-                      ? ' Starting it again deletes the annotations you made in it.'
+                    controller.hasCreatedRecords(tutorial.id)
+                      ? ' Starting it again deletes what you made in it.'
                       : ''
                   }`}
                 />

@@ -5,59 +5,6 @@ __metadata:
   version: 10
   cacheKey: 10c0
 
-"@apollo-annotation/jbrowse-plugin-apollo-tutorials@workspace:.":
-  version: 0.0.0-use.local
-  resolution: "@apollo-annotation/jbrowse-plugin-apollo-tutorials@workspace:."
-  dependencies:
-    "@emotion/react": "npm:^11.10.6"
-    "@emotion/styled": "npm:^11.10.6"
-    "@eslint-react/eslint-plugin": "npm:^5.8.17"
-    "@eslint/js": "npm:^10.0.1"
-    "@jbrowse/core": "npm:^4.3.0"
-    "@jbrowse/mobx-state-tree": "npm:^5.8.7"
-    "@jest/globals": "npm:^29.0.3"
-    "@mui/icons-material": "npm:^7.3.11"
-    "@mui/material": "npm:^7.3.11"
-    "@mui/system": "npm:^7.3.11"
-    "@types/node": "npm:^22.20.5"
-    "@types/react": "npm:^18.3.4"
-    "@types/react-dom": "npm:^18"
-    "@typescript-eslint/parser": "npm:^8.61.0"
-    eslint: "npm:10.4.1"
-    eslint-import-resolver-typescript: "npm:^4.4.5"
-    eslint-plugin-import-x: "npm:^4.17.1"
-    eslint-plugin-jsx-a11y-x: "npm:^0.2.0"
-    eslint-plugin-react-hooks: "npm:^7.1.1"
-    eslint-plugin-tsdoc: "npm:^0.5.2"
-    eslint-plugin-unicorn: "npm:^57.0.0"
-    globals: "npm:^15.12.0"
-    jest: "npm:^29.6.2"
-    jest-util: "npm:^30.2.0"
-    mobx: "npm:^6.6.1"
-    mobx-react: "npm:^9.2.1"
-    npm-run-all: "npm:^4.1.5"
-    prettier: "npm:^3.3.2"
-    react: "npm:^18.2.0"
-    react-dom: "npm:^18.2.0"
-    rimraf: "npm:^3.0.2"
-    rolldown: "npm:^1.2.0"
-    rolldown-plugin-dts: "npm:^0.30.4"
-    rollup-plugin-external-globals: "npm:^0.13.0"
-    serve: "npm:^14.0.1"
-    ts-jest: "npm:^29.4.12"
-    typescript: "npm:^6.0.3"
-    typescript-eslint: "npm:^8.61.0"
-  peerDependencies:
-    "@jbrowse/core": ^4.3.0
-    "@jbrowse/mobx-state-tree": ^5.8.7
-    "@mui/material": ^7.3.11
-    mobx: ^6.6.1
-    mobx-react: ^9.2.1
-    react: ^18.2.0
-    react-dom: ^18.2.0
-  languageName: unknown
-  linkType: soft
-
 "@babel/code-frame@npm:^7.0.0, @babel/code-frame@npm:^7.12.13, @babel/code-frame@npm:^7.26.2, @babel/code-frame@npm:^7.29.17":
   version: 7.29.17
   resolution: "@babel/code-frame@npm:7.29.17"
@@ -4948,6 +4895,59 @@ __metadata:
   checksum: 10c0/d596317cfd9c22e1394f22a8d8ba0303d2074fe2e971887b32d870e4b33f8464b10f8ccbe6847808f7db485f084eba09e6c2ed706b3a978e4b52f07085b8f9bc
   languageName: node
   linkType: hard
+
+"jbrowse-plugin-tutorials@workspace:.":
+  version: 0.0.0-use.local
+  resolution: "jbrowse-plugin-tutorials@workspace:."
+  dependencies:
+    "@emotion/react": "npm:^11.10.6"
+    "@emotion/styled": "npm:^11.10.6"
+    "@eslint-react/eslint-plugin": "npm:^5.8.17"
+    "@eslint/js": "npm:^10.0.1"
+    "@jbrowse/core": "npm:^4.3.0"
+    "@jbrowse/mobx-state-tree": "npm:^5.8.7"
+    "@jest/globals": "npm:^29.0.3"
+    "@mui/icons-material": "npm:^7.3.11"
+    "@mui/material": "npm:^7.3.11"
+    "@mui/system": "npm:^7.3.11"
+    "@types/node": "npm:^22.20.5"
+    "@types/react": "npm:^18.3.4"
+    "@types/react-dom": "npm:^18"
+    "@typescript-eslint/parser": "npm:^8.61.0"
+    eslint: "npm:10.4.1"
+    eslint-import-resolver-typescript: "npm:^4.4.5"
+    eslint-plugin-import-x: "npm:^4.17.1"
+    eslint-plugin-jsx-a11y-x: "npm:^0.2.0"
+    eslint-plugin-react-hooks: "npm:^7.1.1"
+    eslint-plugin-tsdoc: "npm:^0.5.2"
+    eslint-plugin-unicorn: "npm:^57.0.0"
+    globals: "npm:^15.12.0"
+    jest: "npm:^29.6.2"
+    jest-util: "npm:^30.2.0"
+    mobx: "npm:^6.6.1"
+    mobx-react: "npm:^9.2.1"
+    npm-run-all: "npm:^4.1.5"
+    prettier: "npm:^3.3.2"
+    react: "npm:^18.2.0"
+    react-dom: "npm:^18.2.0"
+    rimraf: "npm:^3.0.2"
+    rolldown: "npm:^1.2.0"
+    rolldown-plugin-dts: "npm:^0.30.4"
+    rollup-plugin-external-globals: "npm:^0.13.0"
+    serve: "npm:^14.0.1"
+    ts-jest: "npm:^29.4.12"
+    typescript: "npm:^6.0.3"
+    typescript-eslint: "npm:^8.61.0"
+  peerDependencies:
+    "@jbrowse/core": ^4.3.0
+    "@jbrowse/mobx-state-tree": ^5.8.7
+    "@mui/material": ^7.3.11
+    mobx: ^6.6.1
+    mobx-react: ^9.2.1
+    react: ^18.2.0
+    react-dom: ^18.2.0
+  languageName: unknown
+  linkType: soft
 
 "jest-changed-files@npm:^29.7.0":
   version: 29.7.0

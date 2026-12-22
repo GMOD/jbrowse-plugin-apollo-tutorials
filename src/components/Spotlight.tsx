@@ -82,7 +82,7 @@ export const Spotlight = observer(function Spotlight({
   return (
     <Box
       aria-hidden
-      data-testid="apollo-tutorial-spotlight"
+      data-testid="tutorial-spotlight"
       sx={(theme) => ({
         position: 'fixed',
         left,

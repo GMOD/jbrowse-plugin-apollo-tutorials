@@ -41,8 +41,8 @@ function createGlobalMap(jbrowseGlobals, dotSyntax = false) {
  *
  * - the UMD bundle of the plugin (`src/index.ts`), which is what jbrowse-web
  *   loads from a plugin `url` in its config, and
- * - an ES module of the authoring API (`src/api.ts`) with bundled type
- *   declarations, which tutorial plugins import from npm and bundle into their
+ * - ES modules of the authoring API (`src/api.ts`, and `src/apollo/api.ts`
+ *   for the `/apollo` export) with bundled type declarations, which tutorial plugins import from npm and bundle into their
  *   own UMD builds. Every package import is left external.
  *
  * @param {string[]} jbrowseGlobals
@@ -53,7 +53,10 @@ export function createRolldownConfig(jbrowseGlobals) {
 
 function createLibraryConfig() {
   return defineConfig({
-    input: { index: path.join(srcPath, 'api.ts') },
+    input: {
+      index: path.join(srcPath, 'api.ts'),
+      apollo: path.join(srcPath, 'apollo', 'api.ts'),
+    },
     external,
     plugins: [dts({ tsconfig: path.join(appPath, 'tsconfig.json') })],
     output: { dir: distPath, format: 'esm', sourcemap: true },

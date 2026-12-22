@@ -13,7 +13,17 @@ import tseslint from 'typescript-eslint'
 const reactFiles = ['src/**/*.{jsx,tsx}']
 
 export default defineConfig([
-  { ignores: ['.pnp.*', '.yarn/', 'conf/', 'coverage/', 'dist/'] },
+  {
+    ignores: [
+      '.pnp.*',
+      '.yarn/',
+      'conf/',
+      'coverage/',
+      'dist/',
+      // A hand-written browser script, outside the TypeScript project
+      'example/',
+    ],
+  },
   js.configs.recommended,
   pluginUnicorn.configs.recommended,
   pluginImportX.flatConfigs.typescript,

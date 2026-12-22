@@ -13,8 +13,8 @@ export type SpotlightTarget =
    * shows where to drag on the ruler and what that covers in the track
    */
   | { type: 'rulerRegion'; trackId: string; location: GenomeLocation }
-  /** The "Apollo" menu in the top menu bar */
-  | { type: 'apolloMenu' }
+  /** A menu in the top menu bar, by its label, such as "Help" */
+  | { type: 'menu'; name: string }
   /** The menu button in a track's label */
   | { type: 'trackMenu'; trackId: string }
   /** The assembly box and "Open" button in an empty view */
@@ -30,8 +30,7 @@ export type SpotlightTarget =
   /** The zoom-out button in a view's toolbar */
   | { type: 'zoomOut' }
   /**
-   * A text field showing this value, such as an exon coordinate in Apollo's
-   * transcript editor. Once the user changes the value the target is gone.
+   * A text field showing this value, such as a coordinate in an editor. Once the user changes the value the target is gone.
    */
   | { type: 'fieldWithValue'; value: string }
 

@@ -7,14 +7,28 @@ import {
   TutorialController,
   type TutorialEnvironment,
 } from './TutorialController'
-import type { ChangeLike } from './changeEvents'
 import type { TutorialSettings } from './config'
+import type { EmitEvent, TutorialEvent } from './integrations'
 import type { Tutorial, TutorialStep } from './types'
+
+/** A made-up integration's event, standing in for Apollo's */
+interface EditEvent extends TutorialEvent {
+  source: 'test'
+  kind: 'edit' | 'undo'
+  name: string
+}
+
+function isEdit(event: TutorialEvent, name: string) {
+  if (event.source !== 'test') {
+    return false
+  }
+  const edit = event as EditEvent
+  return edit.kind === 'edit' && edit.name === name
+}
 
 const settings: TutorialSettings = {
   enabled: true,
   tutorials: [],
-  userGuideUrl: '',
   skipAutoStartUrlParams: [],
   storageKey: 'test-tutorial',
 }
@@ -38,16 +52,18 @@ const steps: TutorialStep[] = [
     title: 'Drag',
     Body,
     completion: {
-      type: 'change',
-      matches: (event) =>
-        event.kind === 'change' && event.typeName === 'LocationEndChange',
+      type: 'event',
+      matches: (event) => isEdit(event, 'drag'),
     },
   },
   {
     id: 'undo',
     title: 'Undo',
     Body,
-    completion: { type: 'change', matches: (event) => event.kind === 'undo' },
+    completion: {
+      type: 'event',
+      matches: (event) => (event as EditEvent).kind === 'undo',
+    },
   },
   { id: 'done', title: 'Done', Body, completion: { type: 'manual' } },
 ]
@@ -67,44 +83,47 @@ const other: Tutorial = {
 }
 
 function makeEnvironment() {
-  const state = observable({ changeCount: 0, trackShown: false })
-  const recentChanges: ChangeLike[] = []
-  const undoneChanges: ChangeLike[] = []
-  const deleteFeatures = jest.fn<TutorialEnvironment['deleteFeatures']>(() =>
+  const state = observable({ trackShown: false })
+  const listeners = new Set<EmitEvent>()
+  const cleanUp = jest.fn<TutorialEnvironment['cleanUp']>(() =>
     Promise.resolve(),
   )
   const startInFreshSession =
     jest.fn<TutorialEnvironment['startInFreshSession']>()
   const notifyError = jest.fn<TutorialEnvironment['notifyError']>()
   const env: TutorialEnvironment = {
-    getChangeCount: () => state.changeCount,
-    getChangeStacks: () => ({ recentChanges, undoneChanges }),
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
     checkState: (isComplete) => isComplete(state as never),
     setUpScene: () => Promise.resolve(),
-    deleteFeatures,
+    cleanUp,
     startInFreshSession,
     notifyError,
   }
+  const emit = (event: EditEvent, created?: unknown[]) => {
+    for (const listener of listeners) {
+      listener(event, created)
+    }
+  }
   return {
     env,
-    deleteFeatures,
+    cleanUp,
     startInFreshSession,
     notifyError,
+    listenerCount: () => listeners.size,
     showTrack: action(() => {
       state.trackShown = true
     }),
-    submit: action((change: ChangeLike) => {
-      recentChanges.push(change)
-      undoneChanges.length = 0
-      state.changeCount++
-    }),
-    undo: action(() => {
-      const change = recentChanges.pop()
-      if (change) {
-        undoneChanges.push(change)
-      }
-      state.changeCount++
-    }),
+    edit: (name: string, created?: unknown[]) => {
+      emit({ source: 'test', kind: 'edit', name }, created)
+    },
+    undo: () => {
+      emit({ source: 'test', kind: 'undo', name: '' })
+    },
   }
 }
 
@@ -151,7 +170,7 @@ describe('TutorialController', () => {
   })
 
   it('advances when each step is done', () => {
-    const { env, showTrack, submit, undo } = makeEnvironment()
+    const { env, showTrack, edit, undo } = makeEnvironment()
     const controller = new TutorialController([tutorial], settings, env)
     controller.start('main')
     controller.next()
@@ -162,10 +181,10 @@ describe('TutorialController', () => {
     jest.advanceTimersByTime(ADVANCE_DELAY_MS)
     expect(controller.currentStep?.id).toBe('drag')
 
-    // A change that doesn't match the step is ignored
-    submit({ typeName: 'TypeChange' })
+    // An event that doesn't match the step is ignored
+    edit('rename')
     expect(controller.stepComplete).toBe(false)
-    submit({ typeName: 'LocationEndChange' })
+    edit('drag')
     expect(controller.stepComplete).toBe(true)
     jest.advanceTimersByTime(ADVANCE_DELAY_MS)
     expect(controller.currentStep?.id).toBe('undo')
@@ -246,11 +265,11 @@ describe('TutorialController', () => {
   })
 
   it('cancels a pending advance when the user navigates', () => {
-    const { env, submit } = makeEnvironment()
+    const { env, edit } = makeEnvironment()
     const controller = new TutorialController([tutorial], settings, env)
     controller.start('main')
     controller.goTo(2)
-    submit({ typeName: 'LocationEndChange' })
+    edit('drag')
     controller.back()
     jest.advanceTimersByTime(ADVANCE_DELAY_MS)
     expect(controller.currentStep?.id).toBe('track')
@@ -315,79 +334,76 @@ describe('TutorialController', () => {
     }).toThrow()
   })
 
-  it('ignores changes while closed', () => {
-    const { env, submit } = makeEnvironment()
+  it('ignores events while closed', () => {
+    const { env, edit } = makeEnvironment()
     const controller = new TutorialController([tutorial], settings, env)
     controller.start('main')
     controller.goTo(2)
     controller.close()
-    submit({ typeName: 'LocationEndChange' })
+    edit('drag')
     expect(controller.stepComplete).toBe(false)
   })
 
+  it('stops listening when disposed', () => {
+    const { env, listenerCount } = makeEnvironment()
+    const controller = new TutorialController([tutorial], settings, env)
+    expect(listenerCount()).toBe(1)
+    controller.dispose()
+    expect(listenerCount()).toBe(0)
+  })
+
   it('restarts a tutorial that was started before', async () => {
-    const { env, submit, deleteFeatures, startInFreshSession } =
-      makeEnvironment()
-    const gene = { assembly: 'asm', refSeq: 'chr1', featureId: 'gene1' }
+    const { env, edit, cleanUp, startInFreshSession } = makeEnvironment()
+    const gene = { id: 'gene1' }
     const controller = new TutorialController([tutorial, other], settings, env)
     controller.start('main')
-    submit({
-      typeName: 'AddFeatureChange',
-      assembly: 'asm',
-      changes: [{ addedFeature: { _id: 'gene1', refSeq: 'chr1' } }],
-    })
-    // Child features are deleted with their gene, so aren't recorded
-    submit({
-      typeName: 'AddFeatureChange',
-      assembly: 'asm',
-      changes: [
-        {
-          parentFeatureId: 'gene1',
-          addedFeature: { _id: 'mrna1', refSeq: 'chr1' },
-        },
-      ],
-    })
+    expect(controller.hasCreatedRecords('main')).toBe(false)
+    edit('add', [gene])
+    // The same record twice is kept once
+    edit('add-again', [{ id: 'gene1' }])
+    expect(controller.hasCreatedRecords('main')).toBe(true)
     controller.showList()
 
-    // Changes made outside a running tutorial aren't recorded
-    submit({
-      typeName: 'AddFeatureChange',
-      assembly: 'asm',
-      changes: [{ addedFeature: { _id: 'mine', refSeq: 'chr1' } }],
-    })
+    // What's made outside a running tutorial isn't recorded
+    edit('add', [{ id: 'mine' }])
 
     // A reload keeps the record
     const reloaded = new TutorialController([tutorial, other], settings, env)
     expect(reloaded.hasStarted('main')).toBe(true)
     expect(reloaded.hasStarted('other')).toBe(false)
+    expect(reloaded.hasCreatedRecords('main')).toBe(true)
     reloaded.start('main')
     expect(reloaded.restarting).toBe(true)
-    expect(deleteFeatures).toHaveBeenCalledWith([gene])
+    expect(cleanUp).toHaveBeenCalledWith({ test: [gene] })
     await jest.runAllTimersAsync()
     expect(reloaded.restarting).toBe(false)
+    expect(reloaded.hasCreatedRecords('main')).toBe(false)
     expect(startInFreshSession).toHaveBeenCalledWith('main')
 
-    // The new session's controller starts it fresh, with nothing left to delete
+    // The new session's controller starts it fresh, with nothing to clean up
     const fresh = new TutorialController([tutorial, other], settings, env)
     fresh.start('main', { fresh: true })
     expect(fresh.currentStep?.id).toBe('welcome')
     fresh.restart('main')
-    expect(deleteFeatures).toHaveBeenLastCalledWith([])
+    await jest.runAllTimersAsync()
+    expect(cleanUp).toHaveBeenCalledTimes(1)
+    expect(startInFreshSession).toHaveBeenCalledTimes(2)
   })
 
-  it('starts fresh even if deleting fails', async () => {
-    const { env, deleteFeatures, notifyError, startInFreshSession } =
+  it('starts fresh even if cleaning up fails, and keeps the records', async () => {
+    const { env, edit, cleanUp, notifyError, startInFreshSession } =
       makeEnvironment()
-    deleteFeatures.mockImplementation(() =>
-      Promise.reject(new Error('blocked')),
-    )
+    cleanUp.mockImplementation(() => Promise.reject(new Error('blocked')))
     jest.spyOn(console, 'error').mockImplementation(() => {
       // The error is expected, keep it out of the test output
     })
     const controller = new TutorialController([tutorial], settings, env)
+    controller.start('main')
+    edit('add', [{ id: 'gene1' }])
     controller.restart('main')
     await jest.runAllTimersAsync()
     expect(notifyError).toHaveBeenCalled()
     expect(startInFreshSession).toHaveBeenCalledWith('main')
+    expect(controller.hasCreatedRecords('main')).toBe(true)
   })
 })

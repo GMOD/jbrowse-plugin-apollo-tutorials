@@ -1,12 +1,13 @@
 /**
  * The public API for writing tutorials. A tutorial plugin imports from
- * `@apollo-annotation/jbrowse-plugin-apollo-tutorial`, which resolves here, and
- * calls `registerTutorials` in its `install()`.
+ * `jbrowse-plugin-tutorials`, which resolves here, and calls
+ * `registerTutorials` in its `install()`. Helpers for Apollo tutorials are in
+ * `jbrowse-plugin-tutorials/apollo`.
  */
 
-export type { ChangeEvent, ChangeKind, CreatedFeature } from './changeEvents'
 export type { TutorialSettings } from './config'
-export { Label, Paragraph, apolloTrackMenu, isChange } from './helpers'
+export { Label, Paragraph } from './helpers'
+export type { TutorialEvent } from './integrations'
 export {
   TUTORIALS_EXTENSION_POINT,
   type TutorialContext,
@@ -14,22 +15,16 @@ export {
   registerTutorials,
 } from './registry'
 export {
-  APOLLO_SIX_FRAME_DISPLAY_TYPE,
-  APOLLO_TRACK_TYPE,
   type Scene,
   type TutorialSession,
-  apolloTrackId,
-  isApolloTrackShown,
   isAssemblyOpen,
-  isFeatureDetailsOpen,
   isLocationShown,
   isPopupOpen,
   isSectionExpanded,
-  isSixFrameDisplayShown,
-  isStartCodonsShown,
   isTrackSelectorOpen,
   isTrackShown,
   isViewReversed,
+  isWidgetOpen,
 } from './sessionState'
 export {
   type GenomeLocation,

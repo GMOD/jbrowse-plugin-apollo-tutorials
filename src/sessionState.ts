@@ -1,8 +1,8 @@
 /**
- * Everything the tutorial knows about Apollo's and JBrowse's internal state is
- * in this file. The tutorial doesn't import jbrowse-plugin-apollo, so these
- * are duck-typed and every accessor tolerates missing properties. If Apollo's
- * internals change, this is the file to update.
+ * Everything the tutorial knows about JBrowse's internal state and DOM is in
+ * this file. Accessors are duck-typed and tolerate missing properties. If
+ * JBrowse's internals change, this is the file to update. Apollo's internals
+ * are in apollo/sessionState.ts.
  */
 import {
   type AnyConfigurationModel,
@@ -12,7 +12,6 @@ import type { AbstractSessionModel } from '@jbrowse/core/util'
 import type { Theme } from '@mui/material'
 import { when } from 'mobx'
 
-import type { ChangeLike } from './changeEvents'
 import {
   type GenomeLocation,
   type Rect,
@@ -22,51 +21,19 @@ import {
   computeRegionRect,
 } from './spotlight'
 
-/** Track type added by jbrowse-plugin-apollo */
-export const APOLLO_TRACK_TYPE = 'ApolloTrack'
-export const APOLLO_SIX_FRAME_DISPLAY_TYPE = 'LinearApolloSixFrameDisplay'
-/** Drawer widgets Apollo opens when a feature is clicked */
-export const APOLLO_DETAILS_WIDGET_TYPES = new Set([
-  'ApolloFeatureDetailsWidget',
-  'ApolloTranscriptDetails',
-])
-
 /** Drawer widget the "Open track selector" button opens */
 export const TRACK_SELECTOR_WIDGET_TYPE = 'HierarchicalTrackSelectorWidget'
 
-/** Apollo makes a local track for each assembly with this ID */
-export function apolloTrackId(assemblyName: string) {
-  return `apollo_track_${assemblyName}`
+export interface DisplayLike {
+  type: string
+  height?: number
+  setHeight?: (height: number) => void
 }
 
-interface ChangeManagerLike {
-  recentChanges: ChangeLike[]
-  undoneChanges: ChangeLike[]
-}
-
-interface ApolloDataStoreLike {
-  /** Observable. Incremented after each change is applied. */
-  changeCount: number
-  changeManager: ChangeManagerLike
-  /** Saves annotations in the browser. Assemblies without a server use it. */
-  localDriver?: unknown
-  /** The driver that saves this assembly's annotations */
-  getBackendDriver?(assemblyName: string): unknown
-  getFeature?(featureId: string): unknown
-  deleteFeature?(featureId: string): void
-  incrementChangeCount?(): void
-}
-
-interface TrackLike {
+export interface TrackLike {
   type: string
   configuration: AnyConfigurationModel
-  displays: {
-    type: string
-    /** Set on the six-frame display by "Show start codons" */
-    showStartCodons?: boolean
-    height?: number
-    setHeight?: (height: number) => void
-  }[]
+  displays: DisplayLike[]
 }
 
 export interface LinearGenomeViewLike {
@@ -104,41 +71,14 @@ interface WidgetLike {
   type: string
 }
 
+/** The session a tutorial runs in, as JBrowse Web, Desktop and React App have it */
 export type TutorialSession = AbstractSessionModel & {
-  apolloDataStore?: ApolloDataStoreLike
-  apolloSelectedFeature?: unknown
   activeWidgets?: Map<string, WidgetLike>
   theme?: Theme
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
+export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
-}
-
-export function getApolloDataStore(
-  session: TutorialSession,
-): ApolloDataStoreLike | undefined {
-  const { apolloDataStore } = session
-  if (
-    isObject(apolloDataStore) &&
-    typeof apolloDataStore.changeCount === 'number' &&
-    isObject(apolloDataStore.changeManager)
-  ) {
-    return apolloDataStore
-  }
-  return undefined
-}
-
-export function getChangeStacks(session: TutorialSession) {
-  const changeManager = getApolloDataStore(session)?.changeManager
-  return {
-    recentChanges: Array.isArray(changeManager?.recentChanges)
-      ? changeManager.recentChanges
-      : [],
-    undoneChanges: Array.isArray(changeManager?.undoneChanges)
-      ? changeManager.undoneChanges
-      : [],
-  }
 }
 
 export function getLinearGenomeViews(
@@ -150,7 +90,7 @@ export function getLinearGenomeViews(
   )
 }
 
-function getTrackId(track: TrackLike): string | undefined {
+export function getTrackId(track: TrackLike): string | undefined {
   try {
     return readConfObject(track.configuration, 'trackId') as string
   } catch {
@@ -158,52 +98,8 @@ function getTrackId(track: TrackLike): string | undefined {
   }
 }
 
-function getApolloTracks(session: TutorialSession) {
-  return getLinearGenomeViews(session).flatMap((view) =>
-    view.tracks.filter((track) => track.type === APOLLO_TRACK_TYPE),
-  )
-}
-
-export function isApolloTrackShown(session: TutorialSession) {
-  return getApolloTracks(session).length > 0
-}
-
-export function isSixFrameDisplayShown(session: TutorialSession) {
-  return getApolloTracks(session).some((track) =>
-    track.displays.some(
-      (display) => display.type === APOLLO_SIX_FRAME_DISPLAY_TYPE,
-    ),
-  )
-}
-
-/** Whether a six-frame display of an Apollo track shows start codons */
-export function isStartCodonsShown(session: TutorialSession) {
-  return getApolloTracks(session).some((track) =>
-    track.displays.some(
-      (display) =>
-        display.type === APOLLO_SIX_FRAME_DISPLAY_TYPE &&
-        display.showStartCodons === true,
-    ),
-  )
-}
-
-export function isFeatureDetailsOpen(session: TutorialSession) {
-  if (!session.apolloSelectedFeature) {
-    return false
-  }
-  const widgets = session.activeWidgets
-  if (!widgets) {
-    return false
-  }
-  for (const widget of widgets.values()) {
-    if (APOLLO_DETAILS_WIDGET_TYPES.has(widget.type)) {
-      return true
-    }
-  }
-  return false
-}
-
-function isWidgetOpen(session: TutorialSession, widgetType: string) {
+/** Whether a drawer widget of this type is open */
+export function isWidgetOpen(session: TutorialSession, widgetType: string) {
   const widgets = session.activeWidgets
   if (!widgets) {
     return false
@@ -292,19 +188,20 @@ const VIEW_INIT_TIMEOUT_MS = 30_000
 const VIEW_RESIZE_TIMEOUT_MS = 2000
 
 /**
- * Navigate to the tutorial locus and show the Apollo track and evidence
- * tracks, reusing the first linear genome view if there is one. The first
- * evidence track (the genes) is made taller so the example gene is visible
- * without scrolling inside the track.
+ * A view to set up for a tutorial: an assembly, a location and the tracks to
+ * show there.
  */
 export interface Scene {
   assemblyName: string
   /** A location string, such as "ctgA:1..12,000" */
   locus: string
-  /** Shown below the Apollo track. The first is the gene track. */
-  evidenceTrackIds: string[]
-  /** Height in pixels for the gene track, or 0 for the default */
-  geneTrackHeight: number
+  /** Tracks to show, top to bottom. IDs not in the config are skipped. */
+  trackIds: string[]
+  /**
+   * Minimum heights in pixels for some of the tracks, by track ID, for
+   * example so a gene track shows the example gene without scrolling
+   */
+  trackHeights?: Record<string, number>
   /**
    * Open the track selector before showing the locus. Opening the drawer
    * narrows the view, so opening it later would cover part of the locus.
@@ -312,18 +209,20 @@ export interface Scene {
   openTrackSelector?: boolean
 }
 
+/**
+ * Navigate to the scene's locus and show its tracks, reusing the first linear
+ * genome view if there is one
+ */
 export async function setUpScene(
   session: TutorialSession,
   {
     assemblyName,
     locus,
-    evidenceTrackIds,
-    geneTrackHeight,
+    trackIds,
+    trackHeights = {},
     openTrackSelector = false,
   }: Scene,
 ) {
-  const [geneTrackId] = evidenceTrackIds
-  const trackIds = [apolloTrackId(assemblyName), ...evidenceTrackIds]
   const existingTrackIds = new Set(
     session.tracks.map((conf) => readConfObject(conf, 'trackId') as string),
   )
@@ -360,23 +259,15 @@ export async function setUpScene(
     await view.navToLocString(locus, assemblyName)
   }
   for (const trackId of availableTrackIds) {
-    const isGeneTrack = trackId === geneTrackId && geneTrackHeight > 0
+    const height = trackHeights[trackId] ?? 0
     const track = view.tracks.find((t) => getTrackId(t) === trackId)
     if (!track) {
-      view.showTrack(
-        trackId,
-        {},
-        isGeneTrack ? { heightPreConfig: geneTrackHeight } : {},
-      )
+      view.showTrack(trackId, {}, height > 0 ? { heightPreConfig: height } : {})
       continue
     }
     const [display] = track.displays
-    if (
-      isGeneTrack &&
-      display?.setHeight &&
-      (display.height ?? 0) < geneTrackHeight
-    ) {
-      display.setHeight(geneTrackHeight)
+    if (height > 0 && display?.setHeight && (display.height ?? 0) < height) {
+      display.setHeight(height)
     }
   }
 }
@@ -454,9 +345,10 @@ function rulerRect() {
   return
 }
 
-function apolloMenuRect() {
+function menuRect(name: string) {
+  const label = name.trim().toLowerCase()
   const button = [...document.querySelectorAll('header button')].find(
-    (element) => element.textContent.trim().toLowerCase() === 'apollo',
+    (element) => element.textContent.trim().toLowerCase() === label,
   )
   return toRect(button)
 }
@@ -604,8 +496,8 @@ export function resolveSpotlightRect(
     case 'rulerRegion': {
       return rulerRegionRect(session, target.trackId, target.location)
     }
-    case 'apolloMenu': {
-      return apolloMenuRect()
+    case 'menu': {
+      return menuRect(target.name)
     }
     case 'trackMenu': {
       return trackMenuRect(session, target.trackId)
@@ -636,8 +528,8 @@ export function resolveSpotlightRect(
 
 /**
  * Whether a collapsible section with this title is open, such as
- * "Translation" in Apollo's transcript editor. Apollo keeps whether it's open
- * in React state, not in the session, so this reads the page.
+ * "Translation" in Apollo's transcript editor. Whether a section is open is
+ * often kept in React state, not in the session, so this reads the page.
  */
 export function isSectionExpanded(title: string) {
   for (const element of document.querySelectorAll('[aria-expanded="true"]')) {

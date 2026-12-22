@@ -1,12 +1,12 @@
 {
-  "name": "@apollo-annotation/jbrowse-plugin-apollo-tutorials",
+  "name": "jbrowse-plugin-tutorials",
   "version": "0.1.0",
-  "description": "JBrowse 2 plugin that runs step-by-step tutorials for Apollo, and the API for writing them",
+  "description": "JBrowse 2 plugin that runs step-by-step tutorials in any JBrowse, with optional Apollo support, and the API for writing them",
   "keywords": [
     "jbrowse",
     "jbrowse2",
-    "apollo",
-    "tutorial"
+    "tutorial",
+    "apollo"
   ],
   "repository": {
     "type": "git",
@@ -20,9 +20,13 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./apollo": {
+      "types": "./dist/apollo.d.ts",
+      "import": "./dist/apollo.js"
+    },
     "./package.json": "./package.json"
   },
-  "main": "dist/jbrowse-plugin-apollo-tutorials.umd.production.min.js",
+  "main": "dist/jbrowse-plugin-tutorials.umd.production.min.js",
   "types": "dist/index.d.ts",
   "files": [
     "dist",
@@ -46,7 +50,7 @@
   "config": {
     "jbrowse": {
       "plugin": {
-        "name": "ApolloTutorials"
+        "name": "Tutorials"
       }
     }
   },
@@ -110,7 +114,7 @@
     "provenance": true
   },
   "jbrowse-plugin": {
-    "name": "ApolloTutorials"
+    "name": "Tutorials"
   },
   "resolutions": {
     "eslint-plugin-tsdoc/@typescript-eslint/utils": "^8.61.0"

@@ -28,7 +28,7 @@ const ThemedCard = observer(function ThemedCard({
 
 /**
  * Render the card in its own React root outside JBrowse's view tree. Queuing
- * it as a JBrowse dialog would block Apollo's own dialogs, since JBrowse shows
+ * it as a JBrowse dialog would block other dialogs, since JBrowse shows
  * one queued dialog at a time. Returns a function that unmounts it.
  */
 export function mountCard(
@@ -36,7 +36,7 @@ export function mountCard(
   controller: TutorialController,
 ) {
   const container = document.createElement('div')
-  container.dataset.apolloTutorial = 'true'
+  container.dataset.jbrowseTutorial = 'true'
   document.body.append(container)
   const root = createRoot(container)
   root.render(<ThemedCard session={session} controller={controller} />)

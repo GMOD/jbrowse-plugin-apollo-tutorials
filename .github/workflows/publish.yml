@@ -68,7 +68,6 @@ jobs:
         with:
           node-version: 26
           registry-url: https://registry.npmjs.org
-          scope: '@apollo-annotation'
           package-manager-cache: false
       # Publishing a tarball doesn't run any of its lifecycle scripts
       - name: Publish

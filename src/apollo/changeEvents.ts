@@ -23,6 +23,19 @@ export interface CreatedFeature {
   featureId: string
 }
 
+/** Whether a stored record is a CreatedFeature */
+export function isCreatedFeature(value: unknown): value is CreatedFeature {
+  if (typeof value !== 'object' || value === null) {
+    return false
+  }
+  const { assembly, refSeq, featureId } = value as Record<string, unknown>
+  return (
+    typeof assembly === 'string' &&
+    typeof refSeq === 'string' &&
+    typeof featureId === 'string'
+  )
+}
+
 export type ChangeKind = 'change' | 'undo' | 'redo'
 
 export interface ChangeEvent {

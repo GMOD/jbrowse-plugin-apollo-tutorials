@@ -2,11 +2,11 @@ import { afterEach, describe, expect, it, jest } from '@jest/globals'
 
 import {
   getCompletedTutorials,
-  getCreatedFeatures,
+  getCreatedRecords,
   getStartedTutorials,
   isDismissed,
   setCompletedTutorials,
-  setCreatedFeatures,
+  setCreatedRecords,
   setDismissed,
   setStartedTutorials,
 } from './storage'
@@ -93,18 +93,22 @@ describe('started tutorials and created features', () => {
     expect(getStartedTutorials('started')).toEqual(['a'])
   })
 
-  it('round-trips created features and drops malformed entries', () => {
+  it('round-trips created records and drops malformed entries', () => {
     globalThis.localStorage = fakeStorage()
-    expect(getCreatedFeatures('created')).toEqual({})
+    expect(getCreatedRecords('created')).toEqual({})
     const gene = { assembly: 'asm', refSeq: 'chr1', featureId: 'g1' }
-    setCreatedFeatures('created', { a: [gene] })
-    expect(getCreatedFeatures('created')).toEqual({ a: [gene] })
+    setCreatedRecords('created', { a: { apollo: [gene] } })
+    expect(getCreatedRecords('created')).toEqual({ a: { apollo: [gene] } })
     globalThis.localStorage.setItem(
       'created',
-      JSON.stringify({ a: [gene, { featureId: 'x' }], b: 'nope' }),
+      JSON.stringify({
+        a: { apollo: [gene], other: 'nope', empty: [] },
+        b: 'nope',
+        c: [gene],
+      }),
     )
-    expect(getCreatedFeatures('created')).toEqual({ a: [gene] })
+    expect(getCreatedRecords('created')).toEqual({ a: { apollo: [gene] } })
     globalThis.localStorage.setItem('created', '[1, 2]')
-    expect(getCreatedFeatures('created')).toEqual({})
+    expect(getCreatedRecords('created')).toEqual({})
   })
 })

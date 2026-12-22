@@ -1,5 +1,5 @@
 /**
- * Deletes annotations a tutorial created. Like sessionState.ts, this depends
+ * Deletes annotations a tutorial created. Like apollo/sessionState.ts, this depends
  * on Apollo's internals: how its LocalDriver saves annotations in the browser.
  * If Apollo changes that, update this file.
  *
@@ -11,8 +11,10 @@
  * or the undo history. Apollo doesn't make its change classes available to
  * other plugins, so submitting a DeleteFeatureChange isn't possible.
  */
+import type { TutorialSession } from '../sessionState'
+
 import type { CreatedFeature } from './changeEvents'
-import { type TutorialSession, getApolloDataStore } from './sessionState'
+import { getApolloDataStore } from './sessionState'
 
 function promisifyRequest<T>(request: IDBRequest<T>) {
   return new Promise<T>((resolve, reject) => {

@@ -1,4 +1,4 @@
-import type { CreatedFeature } from './changeEvents'
+import type { CreatedRecords } from './integrations'
 
 // localStorage can be missing or throw (private windows, blocked site data),
 // so every access is guarded and falls back to "not dismissed"
@@ -73,38 +73,41 @@ export function setStartedTutorials(storageKey: string, ids: string[]) {
   writeJson(storageKey, ids)
 }
 
-function isCreatedFeature(value: unknown): value is CreatedFeature {
-  if (typeof value !== 'object' || value === null) {
-    return false
-  }
-  const { assembly, refSeq, featureId } = value as Record<string, unknown>
-  return (
-    typeof assembly === 'string' &&
-    typeof refSeq === 'string' &&
-    typeof featureId === 'string'
-  )
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** The top-level features each tutorial created, by tutorial ID */
-export function getCreatedFeatures(
+/**
+ * What each tutorial created, by tutorial ID and then integration source. Only
+ * the shape is checked here. Each integration checks its own records when it
+ * cleans them up.
+ */
+export function getCreatedRecords(
   storageKey: string,
-): Record<string, CreatedFeature[]> {
+): Record<string, CreatedRecords> {
   const value = readJson(storageKey)
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+  if (!isPlainObject(value)) {
     return {}
   }
-  const result: Record<string, CreatedFeature[]> = {}
-  for (const [tutorialId, features] of Object.entries(value)) {
-    if (Array.isArray(features)) {
-      result[tutorialId] = features.filter((f) => isCreatedFeature(f))
+  const result: Record<string, CreatedRecords> = {}
+  for (const [tutorialId, bySource] of Object.entries(value)) {
+    if (!isPlainObject(bySource)) {
+      continue
     }
+    const records: CreatedRecords = {}
+    for (const [source, list] of Object.entries(bySource)) {
+      if (Array.isArray(list) && list.length > 0) {
+        records[source] = list
+      }
+    }
+    result[tutorialId] = records
   }
   return result
 }
 
-export function setCreatedFeatures(
+export function setCreatedRecords(
   storageKey: string,
-  createdFeatures: Record<string, CreatedFeature[]>,
+  created: Record<string, CreatedRecords>,
 ) {
-  writeJson(storageKey, createdFeatures)
+  writeJson(storageKey, created)
 }

@@ -7,7 +7,7 @@ import type { Tutorial } from './types'
  * The JBrowse extension point that tutorial plugins add their tutorials to.
  * Use `registerTutorials` rather than adding to it directly.
  */
-export const TUTORIALS_EXTENSION_POINT = 'ApolloTutorials-Tutorials'
+export const TUTORIALS_EXTENSION_POINT = 'Tutorials-Tutorials'
 
 /** What a tutorial factory gets when the tutorials are collected */
 export interface TutorialContext {
@@ -20,7 +20,7 @@ export type TutorialProvider =
   readonly Tutorial[] | ((context: TutorialContext) => readonly Tutorial[])
 
 /**
- * Offer tutorials in the Apollo tutorial card. Call this from a plugin's
+ * Offer tutorials in the tutorial card. Call this from a plugin's
  * `install()`. Pass a function to build the tutorials when a session starts,
  * for example to read the plugin's configuration.
  */
@@ -62,7 +62,7 @@ export function dedupeTutorials(tutorials: readonly Tutorial[]): Tutorial[] {
   for (const tutorial of tutorials) {
     if (seen.has(tutorial.id)) {
       console.warn(
-        `Apollo tutorial: more than one tutorial has the ID "${tutorial.id}". Only the first is offered.`,
+        `Tutorials: more than one tutorial has the ID "${tutorial.id}". Only the first is offered.`,
       )
       continue
     }

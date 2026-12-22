@@ -6,23 +6,16 @@ import {
   reaction,
 } from 'mobx'
 
-import {
-  type ChangeEvent,
-  type ChangeHistorySnapshot,
-  type ChangeLike,
-  type CreatedFeature,
-  classifyChange,
-  snapshotHistory,
-} from './changeEvents'
 import type { TutorialSettings } from './config'
+import type { CreatedRecords, EmitEvent, TutorialEvent } from './integrations'
 import type { Scene, TutorialSession } from './sessionState'
 import {
   getCompletedTutorials,
-  getCreatedFeatures,
+  getCreatedRecords,
   getStartedTutorials,
   isDismissed,
   setCompletedTutorials,
-  setCreatedFeatures,
+  setCreatedRecords,
   setDismissed,
   setStartedTutorials,
 } from './storage'
@@ -38,22 +31,20 @@ export const PAGE_CHECK_INTERVAL_MS = 250
  * be tested without a JBrowse session.
  */
 export interface TutorialEnvironment {
-  /** Observable count of applied Apollo changes */
-  getChangeCount(): number
-  getChangeStacks(): {
-    recentChanges: readonly ChangeLike[]
-    undoneChanges: readonly ChangeLike[]
-  }
+  /**
+   * Listen for events from integrations with other plugins, such as Apollo's
+   * changes. Returns a function that stops listening.
+   */
+  subscribe(listener: EmitEvent): () => void
   /** Runs a step's state check. Called inside a MobX reaction. */
   checkState(isComplete: (session: TutorialSession) => boolean): boolean
   /** Show this scene */
   setUpScene(scene: Scene): Promise<void>
   /**
-   * Delete top-level features a tutorial created, wherever they still exist.
-   * Only annotations saved in the browser are touched, never ones on a
-   * collaboration server.
+   * Remove what a tutorial created, given the records its integrations
+   * emitted. Only called when there are records.
    */
-  deleteFeatures(features: readonly CreatedFeature[]): Promise<void>
+  cleanUp(created: CreatedRecords): Promise<void>
   /**
    * Replace the session with a fresh one and open this tutorial at its first
    * step there. This controller is disposed along with the old session.
@@ -75,18 +66,17 @@ export class TutorialController {
   spotlightEnabled = true
   /** IDs of the tutorials the user has finished */
   completedTutorialIds: string[]
-  /** A restart is deleting the tutorial's annotations */
+  /** A restart is removing what the tutorial created */
   restarting = false
   /** IDs of the tutorials the user has started at least once */
   private startedTutorialIds: string[]
-  /** Top-level features each tutorial created, by tutorial ID */
-  private createdFeatures: Record<string, CreatedFeature[]>
+  /** What each tutorial created, by tutorial ID */
+  private createdRecords: Record<string, CreatedRecords>
 
-  private disposers: IReactionDisposer[] = []
+  private disposers: (() => void)[] = []
   private stepDisposer: IReactionDisposer | undefined
   private advanceTimer: ReturnType<typeof setTimeout> | undefined
   private pageCheckTimer: ReturnType<typeof setInterval> | undefined
-  private history: ChangeHistorySnapshot
 
   constructor(
     public readonly tutorials: Tutorial[],
@@ -96,12 +86,15 @@ export class TutorialController {
     this.dontShowAgain = isDismissed(settings.storageKey)
     this.completedTutorialIds = getCompletedTutorials(this.completedStorageKey)
     this.startedTutorialIds = getStartedTutorials(this.startedStorageKey)
-    this.createdFeatures = getCreatedFeatures(this.createdStorageKey)
-    const { recentChanges, undoneChanges } = env.getChangeStacks()
-    this.history = snapshotHistory(recentChanges, undoneChanges)
+    this.createdRecords = getCreatedRecords(this.createdStorageKey)
     makeObservable<
       TutorialController,
-      'markStepComplete' | 'setRestarting' | 'startedTutorialIds'
+      | 'markStepComplete'
+      | 'setRestarting'
+      | 'startedTutorialIds'
+      | 'createdRecords'
+      | 'rememberCreated'
+      | 'forgetCreated'
     >(this, {
       open: observable,
       minimized: observable,
@@ -110,6 +103,9 @@ export class TutorialController {
       completedTutorialIds: observable,
       restarting: observable,
       startedTutorialIds: observable,
+      createdRecords: observable.ref,
+      rememberCreated: action,
+      forgetCreated: action,
       stepComplete: observable,
       dontShowAgain: observable,
       spotlightEnabled: observable,
@@ -129,12 +125,9 @@ export class TutorialController {
       setRestarting: action,
     })
     this.disposers.push(
-      reaction(
-        () => env.getChangeCount(),
-        () => {
-          this.handleChange()
-        },
-      ),
+      env.subscribe((event, created) => {
+        this.handleEvent(event, created)
+      }),
     )
   }
 
@@ -208,8 +201,8 @@ export class TutorialController {
   }
 
   /**
-   * Start a tutorial over: delete the annotations it created, then open it at
-   * its first step in a fresh session
+   * Start a tutorial over: remove what it created, then open it at its first
+   * step in a fresh session
    */
   restart(tutorialId: string) {
     if (this.restarting) {
@@ -222,17 +215,19 @@ export class TutorialController {
     this.stepIndex = 0
     this.stepComplete = false
     this.setRestarting(true)
-    const features = this.createdFeatures[tutorialId] ?? []
-    this.env
-      .deleteFeatures(features)
+    const created = this.createdRecords[tutorialId] ?? {}
+    const cleanUp = this.hasCreatedRecords(tutorialId)
+      ? this.env.cleanUp(created)
+      : Promise.resolve()
+    cleanUp
       .then(
         () => {
-          this.forgetCreatedFeatures(tutorialId)
+          this.forgetCreated(tutorialId)
         },
         (error: unknown) => {
           console.error(error)
           this.env.notifyError(
-            `Could not delete the annotations from the last time you ran this tutorial: ${String(error)}`,
+            `Could not remove what you made the last time you ran this tutorial: ${String(error)}`,
           )
         },
       )
@@ -245,6 +240,12 @@ export class TutorialController {
   /** Whether starting this tutorial would start it over */
   hasStarted(tutorialId: string) {
     return this.startedTutorialIds.includes(tutorialId)
+  }
+
+  /** Whether starting this tutorial over would remove something it created */
+  hasCreatedRecords(tutorialId: string) {
+    const created = this.createdRecords[tutorialId] ?? {}
+    return Object.values(created).some((records) => records.length > 0)
   }
 
   showList() {
@@ -319,7 +320,7 @@ export class TutorialController {
     const scene = this.tutorial?.scene
     if (!scene) {
       console.warn(
-        `Apollo tutorial: "${this.tutorialId}" has no scene to set up the view with`,
+        `Tutorials: "${this.tutorialId}" has no scene to set up the view with`,
       )
       return
     }
@@ -355,34 +356,31 @@ export class TutorialController {
     this.restarting = restarting
   }
 
-  private rememberCreatedFeatures(features: readonly CreatedFeature[]) {
+  private rememberCreated(source: string, records: readonly unknown[]) {
     const { tutorialId } = this
-    if (!tutorialId || features.length === 0) {
+    if (!tutorialId || records.length === 0) {
       return
     }
-    const known = this.createdFeatures[tutorialId] ?? []
-    const added = features.filter(
-      (feature) =>
-        !known.some(
-          (k) =>
-            k.assembly === feature.assembly &&
-            k.featureId === feature.featureId,
-        ),
+    const bySource = this.createdRecords[tutorialId] ?? {}
+    const known = bySource[source] ?? []
+    const knownKeys = new Set(known.map((record) => JSON.stringify(record)))
+    const added = records.filter(
+      (record) => !knownKeys.has(JSON.stringify(record)),
     )
     if (added.length === 0) {
       return
     }
-    this.createdFeatures = {
-      ...this.createdFeatures,
-      [tutorialId]: [...known, ...added],
+    this.createdRecords = {
+      ...this.createdRecords,
+      [tutorialId]: { ...bySource, [source]: [...known, ...added] },
     }
-    setCreatedFeatures(this.createdStorageKey, this.createdFeatures)
+    setCreatedRecords(this.createdStorageKey, this.createdRecords)
   }
 
-  private forgetCreatedFeatures(tutorialId: string) {
-    const { [tutorialId]: _forgotten, ...rest } = this.createdFeatures
-    this.createdFeatures = rest
-    setCreatedFeatures(this.createdStorageKey, rest)
+  private forgetCreated(tutorialId: string) {
+    const { [tutorialId]: _forgotten, ...rest } = this.createdRecords
+    this.createdRecords = rest
+    setCreatedRecords(this.createdStorageKey, rest)
   }
 
   private watchStep() {
@@ -425,26 +423,17 @@ export class TutorialController {
     }
   }
 
-  private handleChange() {
-    const { recentChanges, undoneChanges } = this.env.getChangeStacks()
-    const event = classifyChange(this.history, recentChanges, undoneChanges)
-    this.history = snapshotHistory(recentChanges, undoneChanges)
-    if (event) {
-      this.handleChangeEvent(event)
-    }
-  }
-
-  private handleChangeEvent(event: ChangeEvent) {
-    // Remember what a running tutorial creates, so restarting it can delete it
-    if (this.open && this.tutorialId && !this.restarting) {
-      this.rememberCreatedFeatures(event.createdFeatures)
+  private handleEvent(event: TutorialEvent, created?: readonly unknown[]) {
+    // Remember what a running tutorial creates, so restarting it can remove it
+    if (this.open && this.tutorialId && !this.restarting && created) {
+      this.rememberCreated(event.source, created)
     }
     const step = this.currentStep
     if (!this.open || this.stepComplete || !step) {
       return
     }
     const { completion } = step
-    if (completion.type === 'change' && completion.matches(event)) {
+    if (completion.type === 'event' && completion.matches(event)) {
       this.markStepComplete()
     }
   }

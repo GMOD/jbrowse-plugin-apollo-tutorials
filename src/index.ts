@@ -6,23 +6,19 @@ import {
 } from '@jbrowse/core/configuration'
 import { isAbstractMenuManager } from '@jbrowse/core/util'
 import SchoolIcon from '@mui/icons-material/School'
-import { reaction, when } from 'mobx'
+import { reaction } from 'mobx'
 
 import { TutorialController } from './TutorialController'
+import { createApolloIntegration } from './apollo/integration'
+import { type TutorialSettings, TutorialsConfigurationSchema } from './config'
 import {
-  ApolloTutorialsConfigurationSchema,
-  type TutorialSettings,
-} from './config'
-import { deleteLocalFeatures } from './localAnnotations'
+  type TutorialIntegration,
+  attachIntegrations,
+  cleanUpIntegrations,
+} from './integrations'
 import { mountCard } from './mountCard'
 import { collectTutorials, selectTutorials } from './registry'
-import {
-  type TutorialSession,
-  closeAllViews,
-  getApolloDataStore,
-  getChangeStacks,
-  setUpScene,
-} from './sessionState'
+import { type TutorialSession, closeAllViews, setUpScene } from './sessionState'
 
 interface RootModelLike {
   session?: TutorialSession
@@ -35,13 +31,12 @@ function readSettings(rootModel: RootModelLike): TutorialSettings {
   // JBrowse adds a plugin's config slot to the root config, but fall back to
   // the defaults if it is missing
   const conf =
-    (rootModel.jbrowse?.configuration?.ApolloTutorialsPlugin as
+    (rootModel.jbrowse?.configuration?.TutorialsPlugin as
       AnyConfigurationModel | undefined) ??
-    ApolloTutorialsConfigurationSchema.create({})
+    TutorialsConfigurationSchema.create({})
   return {
     enabled: readConfObject(conf, 'enabled') as boolean,
     tutorials: readConfObject(conf, 'tutorials') as string[],
-    userGuideUrl: readConfObject(conf, 'userGuideUrl') as string,
     skipAutoStartUrlParams: readConfObject(
       conf,
       'skipAutoStartUrlParams',
@@ -63,15 +58,30 @@ function urlHasAnyParam(params: string[]) {
   }
 }
 
-export default class ApolloTutorialsPlugin extends Plugin {
-  name = 'ApolloTutorialsPlugin'
+const SHOW_TUTORIALS_LABEL = 'Tutorials'
+
+export default class TutorialsPlugin extends Plugin {
+  name = 'TutorialsPlugin'
   version = '0.1.0'
-  configurationSchema = ApolloTutorialsConfigurationSchema
+  configurationSchema = TutorialsConfigurationSchema
 
   private pluginManager: PluginManager | undefined
   private controller: TutorialController | undefined
   /** Tutorial to open once the fresh session replacing this one is ready */
   private pendingFreshStart: string | undefined
+  /** Whether the item in Apollo's menu has been added */
+  private apolloMenuAdded = false
+  /**
+   * Support for other plugins. Each does nothing until its plugin shows up in
+   * the session.
+   */
+  private readonly integrations: TutorialIntegration[] = [
+    createApolloIntegration({
+      onAvailable: () => {
+        this.addApolloMenuItem()
+      },
+    }),
+  ]
 
   install(_pluginManager: PluginManager) {
     // Nothing to register. Tutorial plugins add their tutorials in their own
@@ -85,8 +95,8 @@ export default class ApolloTutorialsPlugin extends Plugin {
     if (!rootModel || !isAbstractMenuManager(rootModel)) {
       return
     }
-    rootModel.appendToMenu('Apollo', {
-      label: 'Show tutorial',
+    rootModel.appendToMenu('Help', {
+      label: SHOW_TUTORIALS_LABEL,
       icon: SchoolIcon,
       onClick: () => {
         this.controller?.show()
@@ -136,69 +146,81 @@ export default class ApolloTutorialsPlugin extends Plugin {
     }, 0)
   }
 
-  private attachToSession(rootModel: RootModelLike, session: TutorialSession) {
-    let disposed = false
-    let unmount: (() => void) | undefined
-    // Wait for Apollo to add its data store to the session
-    const readyDisposer = when(
-      () => getApolloDataStore(session) !== undefined,
-      () => {
-        const { pluginManager } = this
-        if (disposed || !pluginManager) {
-          return
-        }
-        const settings = readSettings(rootModel)
-        const allTutorials = collectTutorials(pluginManager, {
-          pluginManager,
-          session,
-        })
-        if (allTutorials.length === 0) {
-          console.warn(
-            'Apollo tutorial: no tutorials are registered. Load a tutorial plugin, such as ApolloDemoTutorials.',
-          )
-        }
-        const { selected, unknownIds } = selectTutorials(
-          allTutorials,
-          settings.tutorials,
-        )
-        if (unknownIds.length > 0) {
-          console.warn(
-            `Apollo tutorial: unknown tutorial IDs in the "tutorials" setting: ${unknownIds.join(', ')}. Known IDs: ${allTutorials.map((t) => t.id).join(', ')}`,
-          )
-        }
-        const controller = new TutorialController(selected, settings, {
-          getChangeCount: () => getApolloDataStore(session)?.changeCount ?? 0,
-          getChangeStacks: () => getChangeStacks(session),
-          checkState: (isComplete) => isComplete(session),
-          setUpScene: (scene) => setUpScene(session, scene),
-          deleteFeatures: (features) => deleteLocalFeatures(session, features),
-          startInFreshSession: (tutorialId) => {
-            this.startInFreshSession(rootModel, tutorialId)
-          },
-          notifyError: (message) => {
-            session.notify(message, 'error')
-          },
-        })
-        this.controller = controller
-        unmount = mountCard(session, controller)
-        const { pendingFreshStart } = this
-        this.pendingFreshStart = undefined
-        if (
-          pendingFreshStart &&
-          selected.some((tutorial) => tutorial.id === pendingFreshStart)
-        ) {
-          controller.start(pendingFreshStart, { fresh: true })
-        } else if (!urlHasAnyParam(settings.skipAutoStartUrlParams)) {
-          controller.autoStart()
-        }
+  /**
+   * Apollo users are used to finding the tutorials in Apollo's menu, so add
+   * them there too once Apollo shows up. Not added before then, since that
+   * would create an "Apollo" menu in a JBrowse without Apollo.
+   */
+  private addApolloMenuItem() {
+    const rootModel = this.pluginManager?.rootModel
+    if (this.apolloMenuAdded || !isAbstractMenuManager(rootModel)) {
+      return
+    }
+    this.apolloMenuAdded = true
+    rootModel.appendToMenu('Apollo', {
+      label: 'Show tutorials',
+      icon: SchoolIcon,
+      onClick: () => {
+        this.controller?.show()
       },
+    })
+  }
+
+  private attachToSession(rootModel: RootModelLike, session: TutorialSession) {
+    const { pluginManager, integrations } = this
+    if (!pluginManager) {
+      return
+    }
+    const settings = readSettings(rootModel)
+    const allTutorials = collectTutorials(pluginManager, {
+      pluginManager,
+      session,
+    })
+    if (allTutorials.length === 0) {
+      console.warn(
+        'Tutorials: no tutorials are registered. Load a tutorial plugin alongside this one.',
+      )
+    }
+    const { selected, unknownIds } = selectTutorials(
+      allTutorials,
+      settings.tutorials,
     )
+    if (unknownIds.length > 0) {
+      console.warn(
+        `Tutorials: unknown tutorial IDs in the "tutorials" setting: ${unknownIds.join(', ')}. Known IDs: ${allTutorials.map((t) => t.id).join(', ')}`,
+      )
+    }
+    const controller = new TutorialController(selected, settings, {
+      subscribe: (listener) =>
+        attachIntegrations(integrations, session, listener),
+      checkState: (isComplete) => isComplete(session),
+      setUpScene: (scene) => setUpScene(session, scene),
+      cleanUp: (created) => cleanUpIntegrations(integrations, session, created),
+      startInFreshSession: (tutorialId) => {
+        this.startInFreshSession(rootModel, tutorialId)
+      },
+      notifyError: (message) => {
+        session.notify(message, 'error')
+      },
+    })
+    this.controller = controller
+    const unmount = mountCard(session, controller)
+    const { pendingFreshStart } = this
+    this.pendingFreshStart = undefined
+    if (
+      pendingFreshStart &&
+      selected.some((tutorial) => tutorial.id === pendingFreshStart)
+    ) {
+      controller.start(pendingFreshStart, { fresh: true })
+    } else if (!urlHasAnyParam(settings.skipAutoStartUrlParams)) {
+      controller.autoStart()
+    }
     return () => {
-      disposed = true
-      readyDisposer()
-      this.controller?.dispose()
-      this.controller = undefined
-      unmount?.()
+      controller.dispose()
+      if (this.controller === controller) {
+        this.controller = undefined
+      }
+      unmount()
     }
   }
 }

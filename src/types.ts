@@ -1,7 +1,7 @@
 import type React from 'react'
 
-import type { ChangeEvent } from './changeEvents'
 import type { TutorialSettings } from './config'
+import type { TutorialEvent } from './integrations'
 import type { Scene, TutorialSession } from './sessionState'
 import type { SpotlightTarget } from './spotlight'
 
@@ -10,8 +10,12 @@ export type StepCompletion =
   | { type: 'manual' }
   /** Done once this returns true. Read inside a MobX reaction. */
   | { type: 'state'; isComplete: (session: TutorialSession) => boolean }
-  /** Done when an Apollo change matching this is made */
-  | { type: 'change'; matches: (event: ChangeEvent) => boolean }
+  /**
+   * Done when an event matching this happens. Events come from integrations
+   * with other plugins, such as Apollo's changes (see `apolloChange` in the
+   * `/apollo` export).
+   */
+  | { type: 'event'; matches: (event: TutorialEvent) => boolean }
   /**
    * Done once this returns true. Checked every PAGE_CHECK_INTERVAL_MS, for
    * what shows only on the page and not in the session, such as whether a
